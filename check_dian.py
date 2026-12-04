@@ -15,18 +15,36 @@ def avisar(texto):
     print("Telegram:", r.status_code)
 
 
+def visible(page, texto):
+    return page.get_by_text(texto).locator("visible=true").first
+
+
+def clic(page, texto):
+    el = visible(page, texto)
+    el.wait_for(state="visible", timeout=30000)
+    el.scroll_into_view_if_needed()
+    el.click()
+    print("Clic en:", texto)
+    page.wait_for_timeout(2000)
+
+
 with sync_playwright() as p:
     b = p.chromium.launch()
-    page = b.new_page(locale="es-CO", timezone_id="America/Bogota")
+    ctx = b.new_context(
+        locale="es-CO",
+        timezone_id="America/Bogota",
+        viewport={"width": 1366, "height": 900},
+    )
+    page = ctx.new_page()
     try:
         page.goto(URL, wait_until="networkidle", timeout=60000)
-        page.get_by_text("Agendar cita").first.click()
-        page.get_by_text("Persona Natural").first.click()
-        page.get_by_text("Videoatención").first.click()
+        clic(page, "Agendar cita")
+        clic(page, "Persona Natural")
+        clic(page, "Videoatención")
         page.wait_for_load_state("networkidle")
-        page.get_by_text("Devoluciones").first.click()
+        clic(page, "Devoluciones")
         page.wait_for_timeout(4000)
-        if page.get_by_text(NO_CUPO).count() > 0:
+        if page.get_by_text(NO_CUPO).locator("visible=true").count() > 0:
             print("Sin cupos")
         else:
             page.screenshot(path="cupo.png", full_page=True)
