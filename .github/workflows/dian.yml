@@ -23,7 +23,5 @@ jobs:
         if: always()
         with:
           name: capturas
-          path: |
-            cupo.png
-            error.png
+          path: "*.png"
           if-no-files-found: ignore
