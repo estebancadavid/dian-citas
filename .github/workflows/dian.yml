@@ -17,8 +17,8 @@ jobs:
       - run: pip install -r requirements.txt && playwright install --with-deps chromium
       - run: python check_dian.py
         env:
-          WA_PHONE: ${{ secrets.WA_PHONE }}
-          WA_APIKEY: ${{ secrets.WA_APIKEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

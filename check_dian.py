@@ -7,16 +7,12 @@ NO_CUPO = "No se encontraron especialidades"
 
 
 def avisar(texto):
-    r = requests.get(
-        "https://api.callmebot.com/whatsapp.php",
-        params={
-            "phone": os.environ["WA_PHONE"],
-            "text": texto,
-            "apikey": os.environ["WA_APIKEY"],
-        },
+    r = requests.post(
+        f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage",
+        data={"chat_id": os.environ["TG_CHAT"], "text": texto},
         timeout=30,
     )
-    print("WhatsApp:", r.status_code)
+    print("Telegram:", r.status_code)
 
 
 with sync_playwright() as p:
