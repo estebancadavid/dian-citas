@@ -10,6 +10,10 @@ CARGANDO = re.compile(r"^\s*Cargando", re.I)
 paso = 0
 
 
+class PasoNoAparecio(Exception):
+    pass
+
+
 def avisar(texto):
     r = requests.post(
         f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage",
@@ -96,15 +100,32 @@ def abrir(ctx):
 def clic(ctx, patron, etiqueta):
     global paso
     esperar_carga(ctx, 40)
-    el = buscar(ctx, patron)
+    el = buscar(ctx, patron, espera=75)
     if el is None:
-        raise RuntimeError("No aparecio: " + etiqueta)
+        raise PasoNoAparecio("No aparecio: " + etiqueta)
     el.scroll_into_view_if_needed()
     el.click()
     paso += 1
     print("Clic en:", etiqueta, "| paginas:", len(ctx.pages), "| url:", actual(ctx).url)
     actual(ctx).wait_for_timeout(3000)
     foto(ctx, f"paso_{paso}_{etiqueta}.png")
+
+
+def flujo(ctx, n):
+    abrir(ctx)
+    foto(ctx, f"paso_0_inicio_{n}.png")
+    clic(ctx, re.compile(r"Agendar\s*cita", re.I), "AgendarCita")
+    clic(ctx, re.compile(r"Persona\s*Natural", re.I), "PersonaNatural")
+    clic(ctx, re.compile(r"Video\s*atención", re.I), "Videoatencion")
+    clic(ctx, re.compile(r"Devoluciones", re.I), "Devoluciones")
+    termino = esperar_carga(ctx, 60)
+    actual(ctx).wait_for_timeout(3000)
+    foto(ctx, f"resultado_{n}.png")
+    if not termino:
+        return "lenta"
+    if buscar(ctx, NO_CUPO, espera=20) is not None:
+        return "sin"
+    return "posible"
 
 
 def consulta(b, n):
@@ -115,28 +136,20 @@ def consulta(b, n):
     )
     ctx.new_page()
     try:
-        abrir(ctx)
-        foto(ctx, f"paso_0_inicio_{n}.png")
-        clic(ctx, re.compile(r"Agendar\s*cita", re.I), "AgendarCita")
-        clic(ctx, re.compile(r"Persona\s*Natural", re.I), "PersonaNatural")
-        clic(ctx, re.compile(r"Video\s*atención", re.I), "Videoatencion")
-        clic(ctx, re.compile(r"Devoluciones", re.I), "Devoluciones")
-        termino = esperar_carga(ctx, 60)
-        actual(ctx).wait_for_timeout(3000)
-        foto(ctx, f"resultado_{n}.png")
-        if not termino:
-            return "lenta"
-        if buscar(ctx, NO_CUPO, espera=20) is not None:
-            return "sin"
-        return "posible"
+        for intento in (1, 2):
+            try:
+                return flujo(ctx, n)
+            except PasoNoAparecio as e:
+                print("Portal lento, intento", intento, ":", e)
+                foto(ctx, f"error_{n}_{intento}.png")
+                try:
+                    print("TEXTO:", actual(ctx).inner_text("body")[:300].replace("\n", " "))
+                except Exception:
+                    pass
+        return "lenta"
     except Exception as e:
         print("ERROR:", e)
         foto(ctx, f"error_{n}.png")
-        try:
-            print("URL:", actual(ctx).url)
-            print("TEXTO:", actual(ctx).inner_text("body")[:800])
-        except Exception:
-            pass
         raise
     finally:
         ctx.close()
@@ -150,7 +163,7 @@ with sync_playwright() as p:
         if r1 == "sin":
             print("Sin cupos")
         elif r1 == "lenta":
-            print("PAGINA LENTA: sigue Cargando, no se avisa")
+            print("PAGINA LENTA: el portal no respondio a tiempo, no se avisa")
         else:
             time.sleep(15)
             r2 = consulta(b, 2)
