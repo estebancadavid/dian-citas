@@ -64,6 +64,18 @@ def foto(ctx, nombre):
         print("No se pudo capturar:", e)
 
 
+def abrir(ctx):
+    for intento in (1, 2, 3):
+        try:
+            actual(ctx).goto(URL, wait_until="domcontentloaded", timeout=60000)
+            return
+        except Exception as e:
+            print("Fallo al abrir, intento", intento, ":", str(e)[:120])
+            if intento == 3:
+                raise
+            actual(ctx).wait_for_timeout(5000)
+
+
 def clic(ctx, patron, etiqueta):
     global paso
     esperar_carga(ctx, 40)
@@ -87,7 +99,7 @@ with sync_playwright() as p:
     )
     ctx.new_page()
     try:
-        actual(ctx).goto(URL, wait_until="networkidle", timeout=60000)
+        abrir(ctx)
         foto(ctx, "paso_0_inicio.png")
         clic(ctx, re.compile(r"Agendar\s*cita", re.I), "AgendarCita")
         clic(ctx, re.compile(r"Persona\s*Natural", re.I), "PersonaNatural")
