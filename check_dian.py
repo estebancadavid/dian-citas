@@ -6,6 +6,7 @@ from playwright.sync_api import sync_playwright
 
 URL = "https://agendamiento.dian.gov.co/"
 NO_CUPO = re.compile(r"No\s*se\s*encontraron\s*especialidades", re.I)
+CARGANDO = re.compile(r"^\s*Cargando", re.I)
 paso = 0
 
 
@@ -20,6 +21,25 @@ def avisar(texto):
 
 def actual(ctx):
     return ctx.pages[-1]
+
+
+def visible(ctx, patron):
+    for fr in actual(ctx).frames:
+        try:
+            if fr.get_by_text(patron).locator("visible=true").count() > 0:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def esperar_carga(ctx, maximo=60):
+    fin = time.time() + maximo
+    while time.time() < fin:
+        if not visible(ctx, CARGANDO):
+            return True
+        actual(ctx).wait_for_timeout(1000)
+    return False
 
 
 def buscar(ctx, patron, espera=30):
@@ -46,6 +66,7 @@ def foto(ctx, nombre):
 
 def clic(ctx, patron, etiqueta):
     global paso
+    esperar_carga(ctx, 40)
     el = buscar(ctx, patron)
     if el is None:
         raise RuntimeError("No aparecio: " + etiqueta)
@@ -72,13 +93,20 @@ with sync_playwright() as p:
         clic(ctx, re.compile(r"Persona\s*Natural", re.I), "PersonaNatural")
         clic(ctx, re.compile(r"Video\s*atención", re.I), "Videoatencion")
         clic(ctx, re.compile(r"Devoluciones", re.I), "Devoluciones")
-        actual(ctx).wait_for_timeout(4000)
+        termino = esperar_carga(ctx, 60)
+        actual(ctx).wait_for_timeout(3000)
         foto(ctx, "resultado.png")
-        if buscar(ctx, NO_CUPO, espera=5) is not None:
+        if not termino:
+            print("PAGINA LENTA: sigue Cargando, no se avisa")
+        elif buscar(ctx, NO_CUPO, espera=20) is not None:
             print("Sin cupos")
         else:
             foto(ctx, "cupo.png")
-            avisar("Posible cupo DIAN (Devoluciones, Videoatencion). Entra ya: " + URL)
+            try:
+                texto = actual(ctx).inner_text("body")[:300].replace("\n", " ")
+            except Exception:
+                texto = ""
+            avisar("Posible cupo DIAN (Devoluciones, Videoatencion). Entra ya: " + URL + " | Vio: " + texto)
             print("POSIBLE CUPO")
     except Exception as e:
         print("ERROR:", e)
