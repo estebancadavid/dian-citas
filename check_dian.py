@@ -19,6 +19,23 @@ def avisar(texto):
     print("Telegram:", r.status_code)
 
 
+def avisar_foto(texto, ruta):
+    try:
+        with open(ruta, "rb") as f:
+            r = requests.post(
+                f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendPhoto",
+                data={"chat_id": os.environ["TG_CHAT"], "caption": texto},
+                files={"photo": f},
+                timeout=60,
+            )
+        print("Telegram foto:", r.status_code)
+        if r.status_code != 200:
+            avisar(texto)
+    except Exception as e:
+        print("Fallo la foto:", e)
+        avisar(texto)
+
+
 def actual(ctx):
     return ctx.pages[-1]
 
@@ -90,8 +107,7 @@ def clic(ctx, patron, etiqueta):
     foto(ctx, f"paso_{paso}_{etiqueta}.png")
 
 
-with sync_playwright() as p:
-    b = p.chromium.launch()
+def consulta(b, n):
     ctx = b.new_context(
         locale="es-CO",
         timezone_id="America/Bogota",
@@ -100,34 +116,52 @@ with sync_playwright() as p:
     ctx.new_page()
     try:
         abrir(ctx)
-        foto(ctx, "paso_0_inicio.png")
+        foto(ctx, f"paso_0_inicio_{n}.png")
         clic(ctx, re.compile(r"Agendar\s*cita", re.I), "AgendarCita")
         clic(ctx, re.compile(r"Persona\s*Natural", re.I), "PersonaNatural")
         clic(ctx, re.compile(r"Video\s*atención", re.I), "Videoatencion")
         clic(ctx, re.compile(r"Devoluciones", re.I), "Devoluciones")
         termino = esperar_carga(ctx, 60)
         actual(ctx).wait_for_timeout(3000)
-        foto(ctx, "resultado.png")
+        foto(ctx, f"resultado_{n}.png")
         if not termino:
-            print("PAGINA LENTA: sigue Cargando, no se avisa")
-        elif buscar(ctx, NO_CUPO, espera=20) is not None:
-            print("Sin cupos")
-        else:
-            foto(ctx, "cupo.png")
-            try:
-                texto = actual(ctx).inner_text("body")[:300].replace("\n", " ")
-            except Exception:
-                texto = ""
-            avisar("Posible cupo DIAN (Devoluciones, Videoatencion). Entra ya: " + URL + " | Vio: " + texto)
-            print("POSIBLE CUPO")
+            return "lenta"
+        if buscar(ctx, NO_CUPO, espera=20) is not None:
+            return "sin"
+        return "posible"
     except Exception as e:
         print("ERROR:", e)
-        foto(ctx, "error.png")
+        foto(ctx, f"error_{n}.png")
         try:
             print("URL:", actual(ctx).url)
             print("TEXTO:", actual(ctx).inner_text("body")[:800])
         except Exception:
             pass
         raise
+    finally:
+        ctx.close()
+
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    try:
+        r1 = consulta(b, 1)
+        print("Resultado 1:", r1)
+        if r1 == "sin":
+            print("Sin cupos")
+        elif r1 == "lenta":
+            print("PAGINA LENTA: sigue Cargando, no se avisa")
+        else:
+            time.sleep(15)
+            r2 = consulta(b, 2)
+            print("Resultado 2:", r2)
+            if r2 == "posible":
+                avisar_foto(
+                    "Posible cupo DIAN (Devoluciones, Videoatencion), confirmado 2 veces. Entra ya: " + URL,
+                    "resultado_2.png",
+                )
+                print("POSIBLE CUPO")
+            else:
+                print("No confirmado en la segunda pasada, no se avisa")
     finally:
         b.close()
